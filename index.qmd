@@ -123,6 +123,22 @@ format:
   .map-stack img { grid-area: 1 / 1; width: 100%; opacity: 0; transition: opacity 0.6s ease-in-out; }
   .map-stack img.active { opacity: 1; }
 
+  /* County lookup under the maps */
+  .county-lookup { margin-top: 1.2rem; padding: 1rem 1.2rem; background: #F4F4F2; border-radius: 6px; font-family: 'Libre Franklin', Arial, sans-serif; }
+  .lookup-title { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #222; margin: 0 0 0.6rem 0; }
+  .lookup-pickers { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .lookup-pickers select { flex: 1 1 12rem; font: inherit; font-size: 0.95rem; padding: 0.45rem 0.6rem; border: 1.5px solid #BBBBBB; border-radius: 4px; background: white; color: #222; }
+  .lookup-result { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; margin-top: 1rem; }
+  .lookup-result .stat { border-top: 4px solid #999; padding-top: 0.4rem; }
+  .lookup-result .stat.cancer { border-color: #3F75B8; }
+  .lookup-result .stat.pollution { border-color: #B97F00; }
+  .lookup-result .stat.smoking { border-color: #7B5EA7; }
+  .lookup-result .label { font-size: 0.75rem; color: #555; }
+  .lookup-result .value { font-size: 1.5rem; font-weight: 700; color: #222; line-height: 1.2; }
+  .lookup-result .value small { font-size: 0.75rem; font-weight: 400; color: #555; }
+  .lookup-result .compare { font-size: 0.78rem; color: #555; line-height: 1.35; }
+  @media (max-width: 600px) { .lookup-result { grid-template-columns: 1fr; } }
+
   /* Map section: text on the left, map panel on the right that travels with the text */
   .map-section { display: grid; grid-template-columns: 1fr 1.4fr; gap: 3rem; align-items: start; margin: 4vh auto 0; }
   .map-section .map-text p { font-size: 1.2rem; line-height: 1.55; margin-bottom: 1.1em; }
@@ -337,6 +353,45 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 });
 
+
+// County lookup: pick a state, then a county, to see its numbers
+document.addEventListener("DOMContentLoaded", function () {
+  const stateBox = document.getElementById("lookup-state");
+  const countyBox = document.getElementById("lookup-county");
+  const result = document.getElementById("lookup-result");
+  if (!stateBox) return;
+
+  fetch("figures/county_lookup.json").then(function (r) { return r.json(); }).then(function (data) {
+    const rows = data.rows;   // each row: state, county, cancer, cancer %, PM2.5, PM2.5 %, smoking, smoking %
+    const states = [...new Set(rows.map(function (r) { return r[0]; }))];
+    states.forEach(function (s) { stateBox.add(new Option(s, s)); });
+
+    stateBox.addEventListener("change", function () {
+      countyBox.length = 1;                                   // keep only "Then a county"
+      result.hidden = true;
+      rows.forEach(function (r, i) { if (r[0] === stateBox.value) countyBox.add(new Option(r[1], i)); });
+      countyBox.disabled = !stateBox.value;
+    });
+
+    countyBox.addEventListener("change", function () {
+      if (countyBox.value === "") { result.hidden = true; return; }
+      const r = rows[countyBox.value];
+      function stat(kind, label, value, unit, pct, median) {
+        const shown = value === null ? "No data" : value + " <small>" + unit + "</small>";
+        const compare = value === null ? "Too few cases to report a rate"
+          : "Higher than " + pct + "% of counties (U.S. median: " + median + ")";
+        return '<div class="stat ' + kind + '"><div class="label">' + label + '</div><div class="value">' + shown +
+               '</div><div class="compare">' + compare + '</div></div>';
+      }
+      result.innerHTML =
+        stat("cancer", "Lung cancer, 2019–2023", r[2], "per 100,000", r[3], data.medians.cancer) +
+        stat("pollution", "PM2.5, 1999–2003", r[4], "µg/m³", r[5], data.medians.pm25) +
+        stat("smoking", "Adult smoking, 1999–2003", r[6], "%", r[7], data.medians.smoking + "%");
+      result.hidden = false;
+    });
+  });
+});
+
 </script>
 
 ```
@@ -514,6 +569,14 @@ Those mismatches are a clue. If pollution alone drove lung cancer, the two maps 
     <img src="figures/Choropleth_map_cancer.png" data-map="cancer" alt="Map of lung cancer rates by county, 2019–2023">
   </div>
 </div>
+<div class="county-lookup">
+  <p class="lookup-title">Look up a county</p>
+  <div class="lookup-pickers">
+    <select id="lookup-state" aria-label="Choose a state"><option value="">Choose a state</option></select>
+    <select id="lookup-county" aria-label="Choose a county" disabled><option value="">Then a county</option></select>
+  </div>
+  <div id="lookup-result" class="lookup-result" hidden></div>
+</div>
 ```
 :::
 
@@ -525,11 +588,11 @@ Those mismatches are a clue. If pollution alone drove lung cancer, the two maps 
 
 :::{.map-text}
 
-[]{.swap-cue data-show="scatter"}My parents never smoked. That's part of why I suspected the air. But across the country, cigarettes, not smokestacks, are the leading cause of lung cancer: smoking is linked to [roughly 80 to 90 percent](https://www.cdc.gov/lung-cancer/risk-factors/index.html) of lung cancer deaths.
+[]{.swap-cue data-show="scatter"}My parents never smoked. That's part of why I suspected the air. But across the country, cigarettes, not smokestacks, are the leading cause of lung cancer: smoking is linked to [roughly 80 to 90 percent](https://www.cdc.gov/lung-cancer/risk-factors/index.html){target="_blank"} of lung cancer deaths.
 
-So I added a third measure: the share of adults who smoked in each county between 1999 and 2003, the same window as the pollution data, based on estimates from the Institute for Health Metrics and Evaluation (IHME).
+So I added a third measure: the share of adults who smoked in each county between 1999 and 2003, the same time period as the pollution data, based on estimates from the Institute for Health Metrics and Evaluation (IHME).
 
-The relationship is far stronger. Smoking and lung cancer have a correlation of 0.74, compared with 0.43 for pollution. Smoking alone accounts for more than half of the differences in cancer rates between counties (R² = 0.55), roughly three times as much as pollution (R² = 0.18).
+The relationship is far stronger. Smoking and lung cancer have a correlation of 0.74, compared with 0.43 for pollution and lung cancer. Smoking alone accounts for more than half of the differences in cancer rates between counties (R² = 0.55), roughly three times as much as pollution (R² = 0.18).
 
 Interestingly, the two kinds of smoke tend to turn up in the same places. Counties with dirtier air also tended to have more smokers (r = 0.36).
 
@@ -551,7 +614,7 @@ That raises an uncomfortable possibility: some of what looked like a pollution p
 
 :::{.wide-text .column-page}
 
-To separate the two kinds of smoke, I sorted counties into four equal groups by smoking rate, from the lightest-smoking quarter (10 to 25 percent of adults who smoke) to the heaviest (29 to 40 percent who smoke). Within each group, smoking is roughly the same, so if pollution still tracks lung cancer there, smoking can't be the whole explanation.
+To separate the two kinds of smoke, I sorted counties into four equal groups by smoking rate, from the least smoking quarter (10 to 25 percent of adults who smoke) to the heaviest (29 to 40 percent who smoke). Within each group, smoking rates are roughly the same, so if pollution still tracks lung cancer there, smoking can't be the whole explanation.
 
 :::
 
@@ -599,9 +662,9 @@ Clean air seems to protect, and dirtier air seems to increase the risk of lung c
 
 ## Losing the Blame Game {.section-head .unnumbered}
 
-:::{.wide-text .column-body}
+:::{.wide-text .column-page}
 
-I started this project hoping the data would prove what I already suspected: that the smoke my parents breathed as children in Pittsburgh had caught up with them decades later.
+I started this project assuming the data would prove what I already suspected: that the smoky air my parents breathed as children in Pittsburgh had caught up with them decades later.
 
 It didn't. Around 2000, Allegheny County's air was dirtier than that of 98 percent of U.S. counties. Yet its lung cancer rate today is ordinary, and slightly *lower* than its smoking rate alone would predict. The same is true for 12 of the 14 western Pennsylvania counties the *Pittsburgh Post-Gazette* studied in 2010.
 
@@ -613,7 +676,7 @@ I really wanted to blame Pittsburgh's industrial past for my father's death. But
 
 :::
 
-:::{.credits .column-body}
+:::{.credits .column-page}
 
 ### Data sources
 
